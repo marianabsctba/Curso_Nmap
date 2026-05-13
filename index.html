@@ -114,12 +114,34 @@ const rawQuestions=[
 [{q:'Entrega profissional após Nmap inclui:',a:['Evidência, limitação e ação','Somente print de tela','Garantia de ausência de risco','Lista solta de portas'],c:0,cm:'Resultado precisa virar evidência contextualizada, limitação clara e recomendação.'},{q:'Uso maduro em SOC é:',a:['Comparar baseline autorizado','Escanear qualquer IP público','Substituir SIEM por scan','Rodar brute por rotina'],c:0,cm:'Em SOC, Nmap apoia validação de exposição e comparação de baseline dentro de escopo autorizado.'}]
 ];
 const qBlob=enc(rawQuestions);
-let questions=dec(qBlob);
+const QUESTION_VERSION='mixed-answer-positions-2026-05-13';
+const TEST_UNLOCKED=false;
+function reorderQuestionOptions(q, order){
+  const originalOptions=q.a.slice();
+  const originalCorrect=q.c;
+  return {...q, a:order.map(i=>originalOptions[i]), c:order.indexOf(originalCorrect)};
+}
+function mixQuestionPositions(bank){
+  const patterns=[
+    [2,0,3,1],[1,3,0,2],[3,1,2,0],[0,2,1,3],
+    [2,3,1,0],[1,0,3,2],[3,2,0,1],[0,3,2,1]
+  ];
+  return bank.map((chapter,ci)=>chapter.map((q,qi)=>reorderQuestionOptions(q,patterns[(ci*2+qi)%patterns.length])));
+}
+let questions=mixQuestionPositions(dec(qBlob));
 const state=JSON.parse(localStorage.getItem('nmapSemMentiraState')||'{}');
-let current=state.current||0; let done=state.done||Array(modules.length).fill(false); let answers=state.answers||{}; let ran=state.ran||{}; let student=state.student||''; let files={};
+const compatibleState=state.questionVersion===QUESTION_VERSION;
+let current=compatibleState?(state.current||0):0; let done=compatibleState?(state.done||Array(modules.length).fill(false)):Array(modules.length).fill(false); let answers=compatibleState?(state.answers||{}):{}; let ran=compatibleState?(state.ran||{}):{}; let student=compatibleState?(state.student||''):''; let files={};
 const allowedTargets=['10.10.10.10','10.10.10.20','10.10.10.30','192.168.56.0/24','zombie.example:80'];
-const requiredHits={}; modules.forEach((m,i)=>{requiredHits[i]=m.cmds.map(x=>false)}); if(state.required) Object.assign(requiredHits,state.required);
-function persist(){localStorage.setItem('nmapSemMentiraState',JSON.stringify({current,done,answers,ran,student,required:requiredHits}))}
+const requiredHits={}; modules.forEach((m,i)=>{requiredHits[i]=m.cmds.map(x=>false)}); if(compatibleState&&state.required) Object.assign(requiredHits,state.required);
+function unlockForTesting(){
+  student=student||'Aluno Teste';
+  done=Array(modules.length).fill(true);
+  modules.forEach((m,i)=>{requiredHits[i]=m.cmds.map(()=>true)});
+  questions.forEach((qs,i)=>qs.forEach((q,qi)=>{answers[`${i}-${qi}`]=q.c}));
+}
+if(TEST_UNLOCKED) unlockForTesting();
+function persist(){localStorage.setItem('nmapSemMentiraState',JSON.stringify({questionVersion:QUESTION_VERSION,current,done,answers,ran,student,required:requiredHits}))}
 function saveName(){student=document.getElementById('studentName').value.trim();persist()}
 function buildNav(){const nav=document.getElementById('nav');nav.innerHTML='';modules.forEach((m,i)=>{let b=document.createElement('button');b.textContent=(i+1)+'. '+m.t.split(':')[0];b.className=(i===current?'active ':'')+(done[i]?'done ':'')+((i>0&&!done[i-1])?'locked':'');b.onclick=()=>{if(i===0||done[i-1])goModule(i)};nav.appendChild(b)})}
 function goModule(i){if(i>0&&!done[i-1]){print('Capítulo bloqueado. Termine o anterior sem tentar tunelar o curso igual VLAN mal feita.','err');return} current=i; persist(); render(); window.scrollTo({top:0,behavior:'smooth'})}
